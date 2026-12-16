@@ -1,0 +1,6 @@
+display_name: "T-GM KPI: locked local PMC clock class is 6"
+parameters:
+  metric: clock-class
+  clock-class: 6
+  min-test-duration/s: 60
+  max-sample-gap/s: 10

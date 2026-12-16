@@ -1,0 +1,32 @@
+= T-GM KPI: ptp4l CPU Usage
+
+== Goal
+
+Check the ptp4l CPU overhead target in
+https://redhat.atlassian.net/browse/CNF-26447[CNF-26447].
+
+== Inputs and measurement
+
+Use a schema version 1 baseline containing `/proc` snapshots for all ptp4l
+processes in the daemon pod, including each PID's start time, user plus system
+CPU ticks, host uptime, and `CLK_TCK`. Process identity and tick frequency must
+remain unchanged throughout the window. See
+link:../../../../doc/KPI_BASELINE.adoc[execution instructions].
+
+For each interval, sum the process CPU tick differences, divide by `CLK_TCK`
+and the host uptime difference, and multiply by 1000 to obtain millicpus.
+Container CPU usage is not a substitute for process CPU usage.
+
+== Acceptance criteria
+
+Every interval average is strictly below the configured 20 millicpus limit.
+The window must last at least 60 seconds, with no sample or boundary gap
+over ten seconds. Use of interval averages and these window settings are
+explicit initial implementation choices requiring SME review.
+
+A threshold violation fails. Missing processes, changed process identities,
+decreasing counters, and incomplete data produce errors. Report both the
+worst interval and the time-weighted whole-window mean.
+
+The shared link:../examples/[example inputs] demonstrate success and an
+interval exceeding the CPU target.

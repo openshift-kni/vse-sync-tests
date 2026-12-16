@@ -1,0 +1,4 @@
+display_name: "T-GM KPI: Four-hour holdover time error at most 1500 ns"
+parameters:
+  metric: holdover-time-error
+  role: T-GM

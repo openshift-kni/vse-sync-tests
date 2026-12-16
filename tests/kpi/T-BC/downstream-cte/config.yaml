@@ -1,0 +1,4 @@
+display_name: "T-BC KPI: T-BC downstream constant time error at most 30 ns"
+parameters:
+  metric: downstream-cte
+  role: T-BC

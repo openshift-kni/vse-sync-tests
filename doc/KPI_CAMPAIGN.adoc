@@ -1,0 +1,218 @@
+= CNF-26447 T-GM / T-BC KPI Campaign
+
+== Acceptance coverage
+
+The campaign evaluates all seven T-GM and all eight T-BC numeric KPI targets
+in https://redhat.atlassian.net/browse/CNF-26447[CNF-26447].
+The role-specific `tests/kpi/T-GM/campaign.json` and
+`tests/kpi/T-BC/campaign.json` sequences run the colocated reference
+implementations, or `vse_sync_pp.kpi_run` evaluates and archives a whole run.
+
+* Steady-state absolute offset <100 ns, per requested T-GM PHC or the explicitly
+  selected T-BC upstream ptp4l instance.
+* Outgoing ANNOUNCE locked class 6 (T-GM) or 135 (T-BC). Packet source clock
+  identity, source port number, and PTP domain must match private lab settings.
+* Holdover entry <=30 seconds from before the injection command. Timestamp
+  uncertainty is included in the upper bound.
+* Observed outgoing sequences 6 -> 7 -> 248 -> 6 or 135 -> 165 -> 248 -> 135,
+  including source restoration. Missing freerun/recovery cannot pass.
+* Holdover absolute time error plus measurement uncertainty <=1500 ns over
+  four full hours of verified source loss. Direct measurements and identified
+  model metrics are reported separately. The latest possible loss time and
+  earliest possible restoration time include controller timestamp uncertainty.
+* State-change delivery <=1 second, measured from independent daemon-state
+  onset to complete CloudEvent receipt at a subscriber. Old queued messages,
+  redelivery, producer-only logs, and CloudEvent time used as onset are not
+  substitutes. Timestamp uncertainty contributes to the upper bound.
+* Combined ptp4l process CPU <20 millicpus in every sampled interval, including
+  counter/process-identity checks. The whole-window weighted mean is reported.
+* T-BC only: downstream absolute constant time error plus uncertainty <=30 ns
+  from a calibrated independent instrument on every configured output port.
+  An upstream ptp4l offset is not an output cTE measurement.
+
+The initial sampling policies are a 60-second baseline, ten-second maximum
+packet/baseline sampling gap, 60-second maximum holdover measurement gap, and
+300-second recovery observation. These are implementation choices for SME
+review, not new Jira limits. The CPU comparison uses the worst interval
+average. Approved comparison tolerances must be supplied explicitly; none
+are guessed. The Jira clock-class sequences and numeric targets are asserted
+as written and require SME confirmation against the selected clock profile.
+
+== Components and evidence
+
+`kpi_collect` reads CPU/PMC snapshots and original offset logs. For T-BC,
+provide `--role T-BC`, one `--interface` identifying the upstream PHC, and
+`--ptp4l-config ptp4l.1.config` (or the actual upstream profile's log tag).
+It will not mix the upstream and downstream ptp4l instances.
+
+`kpi_wire` is a Linux AF_PACKET reader for outgoing Ethernet/VLAN and UDP/IPv4
+ANNOUNCE messages. It preserves packet bytes, retains every class/source
+change and a heartbeat at least once per second, and does not change any PTP
+settings. Run it where the DUT output traffic is observable. Unsupported
+transports or missing traffic cause incomplete evidence rather than passes.
+The binary layout follows
+https://github.com/richardcochran/linuxptp/blob/master/msg.h[linuxptp's packet structures].
+The capture timestamp uncertainty must be independently established.
+
+`kpi_subscriber` receives structured or HTTP-binary CloudEvents and records
+the complete-body receipt time and original envelope. Bind only to the
+intended lab network and register its endpoint through the lab's supported
+CEP subscription mechanism. Its default bind is localhost. The collector
+does not silently create a subscription or assume the receiver is reachable.
+See the https://github.com/cloudevents/spec/blob/main/cloudevents/formats/json-format.md[CloudEvents JSON format].
+
+`kpi_health` reads node readiness, daemon readiness, configured hardware clock
+role, pod identity/restart count, and OpenShift version. Production archives
+require a fresh matching health record after verified source restoration.
+
+The schema version 2 evidence document contains:
+
+* `environment`: `system`, `node`, `role`, `ocp_version`, `topology_id`,
+  `configuration_id`, and `evidence_kind` (`lab` or `synthetic`).
+* `baseline`: the schema version 1 baseline document, with the same node/role.
+* `announces`: JSONL observations combined from every configured output port.
+  Rows contain `timestamp`, `interface`, `observation_point: outgoing-wire`,
+  `clock_error_s`, and `ptp_payload_hex`.
+* `fault`: audited loss/restore start and completion times, verified source
+  availability, and the controller's `clock_error_s`.
+* `holdover_error`: `kind` (`model` or `measurement`), `node`, `unit: ns`,
+  timestamp `clock_error_s`, and `samples` with `timestamp`, `time_error_ns`,
+  and `uncertainty_ns`. Models require `model_id` and `metric_name`;
+  independent measurements require `instrument`, `reference`, `calibration_id`.
+* `transitions`: independent `daemon-state` observations with `resource`,
+  `state` (`HOLDOVER`, `FREERUN`, `LOCKED`), `occurred_at`, `clock_error_s`.
+* `event_receipts`: `subscriber` observations with `received_at`,
+  `clock_error_s`, and the original CloudEvent `event`, including emission
+  `time`, ID, source, type, and enumerated notification values.
+* T-BC `downstream`: `method: independent-instrument`, node/instrument/reference/
+  calibration identity, and samples with `timestamp`, `port`, `cte_ns`,
+  `uncertainty_ns` for every requested output.
+* `health`: the fresh `kpi_health` record. `errors` preserves collection errors.
+
+The compressed examples under `tests/kpi/campaign/examples` are synthetic,
+include four hours of observations, and cover pass/fail for every metric.
+They are not lab results and cannot be promoted as operational baselines.
+No code converts a short observation into a claimed four-hour holdover run.
+
+== Source-loss control and restoration
+
+`kpi_fault` runs private, hardware-verified `inject`, `restore`, and `probe`
+argv hooks. The probe must emit JSON containing a boolean `source_available`.
+The configuration includes `intent: source-loss`, `target_verified: true`,
+target system/node/role, `loss_seconds`, command/recovery timeouts, the
+controller clock uncertainty, and a shared `lock_file` for the physical source.
+Allow more than 14,400 seconds for `loss_seconds` so timestamp uncertainty and
+the measurement sampling cadence leave a complete four-hour observation before
+restoration. The evidence must also reach class 248 before restoring; select
+the loss window against the verified holdover timeout of the deployed profile.
+Commands must be bounded and restoration idempotent. Do not copy E810 GNSS
+commands onto E825 hardware without validating their behavior and recovery.
+
+The controller checks the source before injection, verifies loss, continues
+probing during the loss interval, and restores in `finally`, even if injection
+partially fails. A detached watchdog holds the same physical-source lock,
+uses a frozen configuration and monotonic deadline, and restores after parent
+death, including SIGKILL/SSH disconnect. Failed restoration is audited and
+cannot produce a passing campaign. This does not replace an out-of-band
+recovery arrangement for loss of the runner itself or its network route.
+
+The tests exercise restoration against temporary files, including a killed
+controller; they do not inject source loss on lab hardware.
+
+== Full acquisition and reporting
+
+`cmd/kpi-campaign.sh` invokes `kpi_execute` with a private configuration.
+The configuration has `evaluation`, `environment`, and `acquisition` sections.
+Start with `postprocess/config/kpi-campaign.template.json`; it is deliberately
+not executable lab configuration.
+
+Acquisition specifies a preflight argv returning a verified matching system,
+node, role, and `ready: true`; one baseline argv; named long-running evidence
+providers; a `providers_ready` argv returning `ready: true` only after capture
+and subscription are active; optional final export argv hooks; output paths for
+each evidence type; and the runner's `clock_error_s`. Only `{work}` is
+substituted in argv values. Shell strings and evidence paths outside the
+isolated acquisition directory are rejected.
+
+Before injecting loss, the runner verifies that the baseline was collected
+during this acquisition and that passive offset, CPU, and actual outgoing
+clock-class results pass. An existing reference must be readable, belong to
+the target, and have explicit regression tolerances before acquisition starts.
+The runner monitors provider/controller completion,
+retains raw acquisition/audit files, restores on failure, records health,
+and archives every complete or failed evaluation.
+
+[source,bash]
+----
+./cmd/kpi-campaign.sh --config /etc/ptp-kpi/rdu3-tgm.json \
+  --archive-root /var/lib/ptp-kpi/private-archive \
+  --baseline /var/lib/ptp-kpi/references/tgm-5.1/report.json
+----
+
+For a first independently validated lab run, replace `--baseline` with
+`--initial-baseline`. A failed or synthetic run cannot become a lab reference.
+An initial baseline is an explicit choice; later runs do not replace it.
+Keep the initial passing RDU3 reference in the agreed baseline destination
+and record its archive ID in EPT Weekly Status after authorized publication.
+
+For imported evidence, use `python3 -m vse_sync_pp.kpi_run` with `--config`,
+`--evidence`, `--archive-root`, and `--baseline`/`--initial-baseline`.
+`--development` is reserved for synthetic/offline checks.
+Set `PYTHONPATH=postprocess/src:testdrive/src` for these modules.
+
+Each immutable archive has the evidence, evaluation configuration, SHA-256
+provenance, JSON results, JUnit results, comparison report, health outcome,
+and failure-alert JSON when appropriate. Overall failure/error or regression
+returns exit status 1. Missing evidence never drops a required KPI from output.
+Archives are private by default and are not uploaded as public CI artifacts.
+
+Regression comparisons require matching system/node/role, topology,
+configuration, measurement/model identities, and sampling policy. Software
+version may differ for release comparisons. Every numeric metric needs an
+explicit absolute and relative allowance; the larger allowance is used.
+The absolute allowance handles zero-valued baselines without division by zero.
+Approved values belong in private `regression_tolerances`; missing allowances
+are errors, not an implicit unlimited or zero-noise policy.
+
+== Weekly RDU3 operation and remaining deployment gates
+
+`.github/workflows/ptp-kpi-campaign.yaml` supports manual runs and Monday
+08:00 UTC runs. T-GM/T-BC jobs run sequentially on the dedicated `rdu3-ptp`
+self-hosted Linux runner and protected `rdu3-ptp` environment. Concurrency is
+serialized and in-progress loss tests are not automatically cancelled.
+
+The workflow remains disabled until repository variable
+`RDU3_PTP_KPI_ENABLED=true` and the
+RDU3 role-specific acquisition paths, reviewed baseline paths, private archive
+root, provider tooling, and environment permissions are provisioned. Invocation
+logs remain in the private archive rather than the public Actions log. Failed
+jobs and failure-alert JSON support the lab's approved notification route;
+notification recipients and successful delivery must be verified at deployment.
+No alert recipient or inaccessible lab endpoint is invented by the code.
+
+For T-BC, connect an upstream T-GM to the DUT upstream port and attach the
+independent measurement device to each downstream output. The exact port map,
+calibrated reference, available holdover model metric, and timestamp error
+bounds must be recorded in the private lab configuration. This reference
+topology must be finalized with verified RDU3 interfaces before epic closure:
+
+[source,mermaid]
+----
+flowchart LR
+    G[GNSS source] --> TG[T-GM DUT]
+    GM[Upstream T-GM] --> BC[T-BC DUT]
+    BC --> I[Independent downstream time-error instrument]
+    R[Calibrated reference] --> I
+    TG --> W[Outgoing Announce capture]
+    BC --> W
+    TG --> E[CEP subscriber]
+    BC --> E
+    TG --> H[Holdover measurement or identified model]
+    BC --> H
+----
+
+The reachable ST-710 T-GM development node is not a substitute for separate
+RDU3 acceptance evidence. Live four-hour T-GM/T-BC runs, T-BC downstream
+measurements, weekly scheduling/alert verification, the real initial RDU3
+reference, and upstream merge are completion gates. Synthetic fixtures and
+unit tests do not close those gates.

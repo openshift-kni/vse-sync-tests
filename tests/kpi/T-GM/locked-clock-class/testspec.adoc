@@ -1,0 +1,18 @@
+= T-GM KPI: Locked clock class in outgoing ANNOUNCE
+
+== Goal and acceptance
+
+Every configured DUT output port transmits the locked class (6 for T-GM; 135 for T-BC), checked from packet bytes, domain, source clock identity, and source port.
+
+== Input and procedure
+
+Use schema version 2 campaign evidence and the separate evaluation configuration.
+See link:../../../../doc/KPI_CAMPAIGN.adoc[the full procedure and evidence schema].
+The default baseline window is 60 seconds, the packet-sampling gap limit is ten
+seconds, and recovery observation is 300 seconds; these are configurable
+implementation choices. Numeric KPI targets come from
+https://redhat.atlassian.net/browse/CNF-26447[CNF-26447].
+
+Missing required evidence produces an error, never a pass. The compressed
+link:../../campaign/examples/[campaign examples] demonstrate pass and fail cases.
+All example evidence is synthetic and cannot establish a lab baseline.

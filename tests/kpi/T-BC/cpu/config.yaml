@@ -1,0 +1,4 @@
+display_name: "T-BC KPI: ptp4l process CPU below 20 millicpus"
+parameters:
+  metric: cpu
+  role: T-BC

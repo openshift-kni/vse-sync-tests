@@ -1,0 +1,3 @@
+["kpi/T-GM/offset/testimpl.py", "data/kpi-baseline.json"]
+["kpi/T-GM/clock-class/testimpl.py", "data/kpi-baseline.json"]
+["kpi/T-GM/cpu/testimpl.py", "data/kpi-baseline.json"]
