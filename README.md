@@ -79,3 +79,16 @@ Omit the kubeconfig to skip data collection and re-analyze existing data:
 
 See [README.adoc](README.adoc) for detailed usage instructions including MNO
 cluster support and boundary clock testing.
+
+### Passive T-GM KPI baseline (CNF-26447)
+
+The separate [KPI baseline suite](doc/KPI_BASELINE.adoc) checks steady-state
+ts2phc offsets, the local PMC clock class, and ptp4l process CPU usage. It reads
+the existing daemon pod without changing the PTP configuration or injecting
+source loss. Results use the existing testdrive JSON/JUnit workflow.
+
+The [full KPI campaign](doc/KPI_CAMPAIGN.adoc) adds role-specific T-GM/T-BC
+assertions, outgoing ANNOUNCE decoding, subscriber receipt timestamps,
+verified source restoration, immutable archives, baseline regression checks,
+and a guarded weekly RDU3 workflow. Hardware/model/instrument endpoints and
+lab access are supplied through private acquisition configuration.

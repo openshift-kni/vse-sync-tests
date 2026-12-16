@@ -1,0 +1,99 @@
+{
+  "environment": {
+    "system": "RDU3",
+    "node": "SET_RDU3_NODE",
+    "role": "T-GM",
+    "ocp_version": "SET_DEPLOYED_VERSION",
+    "topology_id": "SET_VERIFIED_TOPOLOGY",
+    "configuration_id": "SET_PTP_CONFIG_DIGEST",
+    "evidence_kind": "lab"
+  },
+  "evaluation": {
+    "expected_system": "RDU3",
+    "role": "T-GM",
+    "wire_ports": {
+      "SET_OUTPUT_INTERFACE": {
+        "clock_identity": "SET_DUT_CLOCK_ID",
+        "port_number": 1,
+        "domain": 24
+      }
+    },
+    "event_resources": [
+      "SET_DUT_SYNC_RESOURCE"
+    ],
+    "event_type": "event.sync.sync-status.synchronization-state-change",
+    "policy": {
+      "min-test-duration/s": 60,
+      "max-sample-gap/s": 10,
+      "holdover-sample-gap/s": 60,
+      "recovery-timeout/s": 300
+    },
+    "regression_tolerances": {}
+  },
+  "acquisition": {
+    "fault_config": "/etc/ptp-kpi/verified-source-loss.json",
+    "preflight": [
+      "/etc/ptp-kpi/adapters/preflight"
+    ],
+    "baseline": [
+      "/etc/ptp-kpi/adapters/collect-baseline",
+      "--output",
+      "{work}/baseline.json"
+    ],
+    "background": [
+      {
+        "name": "outgoing-announces",
+        "argv": [
+          "/etc/ptp-kpi/adapters/capture-announces",
+          "--output",
+          "{work}/announces.jsonl"
+        ]
+      },
+      {
+        "name": "state-transitions",
+        "argv": [
+          "/etc/ptp-kpi/adapters/daemon-transitions",
+          "--output",
+          "{work}/transitions.jsonl"
+        ]
+      },
+      {
+        "name": "subscriber",
+        "argv": [
+          "/etc/ptp-kpi/adapters/subscriber",
+          "--output",
+          "{work}/receipts.jsonl"
+        ]
+      },
+      {
+        "name": "holdover-error",
+        "argv": [
+          "/etc/ptp-kpi/adapters/holdover-error",
+          "--output",
+          "{work}/holdover-error.json"
+        ]
+      }
+    ],
+    "finalize": [
+      [
+        "/etc/ptp-kpi/adapters/export-health",
+        "--output",
+        "{work}/health.json"
+      ]
+    ],
+    "files": {
+      "baseline": "baseline.json",
+      "announces": [
+        "announces.jsonl"
+      ],
+      "transitions": "transitions.jsonl",
+      "event_receipts": "receipts.jsonl",
+      "holdover_error": "holdover-error.json",
+      "health": "health.json"
+    },
+    "clock_error_s": null,
+    "providers_ready": [
+      "/etc/ptp-kpi/adapters/providers-ready"
+    ]
+  }
+}

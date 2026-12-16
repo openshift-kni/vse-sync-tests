@@ -1,0 +1,4 @@
+display_name: "T-BC KPI: State-change delivery latency at most one second"
+parameters:
+  metric: event-latency
+  role: T-BC

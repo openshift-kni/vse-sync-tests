@@ -1,0 +1,7 @@
+["kpi/T-GM/offset/testimpl.py", "data/campaign.json", "data/campaign-config.json"]
+["kpi/T-GM/locked-clock-class/testimpl.py", "data/campaign.json", "data/campaign-config.json"]
+["kpi/T-GM/holdover-entry/testimpl.py", "data/campaign.json", "data/campaign-config.json"]
+["kpi/T-GM/holdover-classes/testimpl.py", "data/campaign.json", "data/campaign-config.json"]
+["kpi/T-GM/holdover-time-error/testimpl.py", "data/campaign.json", "data/campaign-config.json"]
+["kpi/T-GM/event-latency/testimpl.py", "data/campaign.json", "data/campaign-config.json"]
+["kpi/T-GM/cpu/testimpl.py", "data/campaign.json", "data/campaign-config.json"]

@@ -1,0 +1,4 @@
+display_name: "T-BC KPI: Holdover entry within 30 seconds"
+parameters:
+  metric: holdover-entry
+  role: T-BC

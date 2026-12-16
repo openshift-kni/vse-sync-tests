@@ -1,0 +1,6 @@
+display_name: "T-GM KPI: steady-state ts2phc offset below 100 ns"
+parameters:
+  metric: offset
+  limit/ns: 100
+  min-test-duration/s: 60
+  max-sample-gap/s: 10

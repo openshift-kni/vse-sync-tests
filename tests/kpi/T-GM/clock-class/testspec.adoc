@@ -1,0 +1,28 @@
+= T-GM KPI: Locked Local Clock Class
+
+== Goal
+
+Check the local clock-class setting associated with the locked T-GM target
+in https://redhat.atlassian.net/browse/CNF-26447[CNF-26447].
+
+== Inputs and procedure
+
+Use a schema version 1 baseline collected during a settled T-GM interval.
+Sample `GET GRANDMASTER_SETTINGS_NP` through the selected profile's PMC
+socket. See link:../../../../doc/KPI_BASELINE.adoc[execution instructions].
+
+== Acceptance criteria
+
+Every clock-class observation is exactly the configured value 6. Require at
+least a 60-second window and no sampling or boundary gap over ten seconds.
+An observed different class is a failure; missing or invalid data is an error.
+The window and sampling-gap settings are configurable initial choices.
+
+The shared link:../examples/[example inputs] cover passing class 6 and a
+failing transition to class 7.
+
+== Limits
+
+This checks local PMC settings. Independent validation of the clock class
+actually transmitted in ANNOUNCE packets remains required for full epic
+coverage. Holdover transitions and recovery are not part of this test.

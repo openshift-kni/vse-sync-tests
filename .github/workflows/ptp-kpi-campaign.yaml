@@ -1,0 +1,69 @@
+name: RDU3 PTP KPI campaign
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 8 * * 1'
+
+permissions:
+  contents: read
+
+# Both roles share lab equipment; never overlap or cancel a source-loss test.
+concurrency:
+  group: rdu3-ptp-kpi
+  cancel-in-progress: false
+
+jobs:
+  campaign:
+    # Enable only after private acquisition configuration, measurement adapters,
+    # the lab runner, and a reviewed initial baseline have been provisioned.
+    if: vars.RDU3_PTP_KPI_ENABLED == 'true'
+    environment: rdu3-ptp
+    runs-on: [self-hosted, linux, rdu3-ptp]
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        role: [T-GM, T-BC]
+    env:
+      KPI_ROLE: ${{ matrix.role }}
+      KPI_CONFIG: ${{ matrix.role == 'T-GM' && vars.RDU3_TGM_CAMPAIGN_CONFIG || vars.RDU3_TBC_CAMPAIGN_CONFIG }}
+      KPI_BASELINE: ${{ matrix.role == 'T-GM' && vars.RDU3_TGM_BASELINE || vars.RDU3_TBC_BASELINE }}
+      KPI_ARCHIVE_ROOT: ${{ vars.RDU3_KPI_ARCHIVE_ROOT }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+      - name: Prepare isolated Python environment
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/ptp-kpi-venv"
+          "$RUNNER_TEMP/ptp-kpi-venv/bin/python" -m pip install PyYAML
+          echo "KPI_PYTHON=$RUNNER_TEMP/ptp-kpi-venv/bin/python" >> "$GITHUB_ENV"
+      - name: Validate private lab configuration paths
+        shell: bash
+        run: |
+          test -n "$KPI_ARCHIVE_ROOT"
+          test -r "$KPI_CONFIG"
+          test -r "$KPI_BASELINE"
+      - name: Run all role-specific KPIs and regression comparison
+        shell: bash
+        run: |
+          umask 077
+          mkdir -p "$KPI_ARCHIVE_ROOT"
+          task_log=$(mktemp "$KPI_ARCHIVE_ROOT/ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${KPI_ROLE}.XXXXXX")
+          ./cmd/kpi-campaign.sh --config "$KPI_CONFIG" \
+            --archive-root "$KPI_ARCHIVE_ROOT" --baseline "$KPI_BASELINE" > "$task_log" 2>&1
+      - name: Record CI outcome
+        if: always()
+        shell: bash
+        env:
+          KPI_ROLE: ${{ matrix.role }}
+          KPI_JOB_STATUS: ${{ job.status }}
+        run: |
+          printf 'PTP KPI role: %s; job status: %s\n' "$KPI_ROLE" "$KPI_JOB_STATUS" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Raw evidence and failure-alert JSON remain in the configured private lab archive.\n' >> "$GITHUB_STEP_SUMMARY"

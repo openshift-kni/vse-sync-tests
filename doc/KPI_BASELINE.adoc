@@ -1,0 +1,113 @@
+= Passive T-GM KPI Baseline
+
+This suite starts implementation of
+https://redhat.atlassian.net/browse/CNF-26447[CNF-26447].
+It adds new tests alongside the existing synchronization specifications;
+it does not change the acceptance criteria of published tests.
+
+== Scope and measurement definitions
+
+The implemented checks are:
+
+* Absolute ts2phc offset strictly below 100 ns on every requested interface.
+  Every observed servo state must be `s2` or `s3`. Enhanced log records must
+  report `nmea_status true`; original log records have no GNSS status field.
+* Local PMC `GET GRANDMASTER_SETTINGS_NP` clock class equal to 6 throughout
+  the observation window. This checks the local advertised settings only:
+  it does *not* independently verify an on-wire ANNOUNCE packet.
+* Combined CPU usage of all `ptp4l` processes visible in the daemon pod below
+  20 millicpus in each sampled interval. CPU is calculated as the change in
+  process user plus system ticks divided by `CLK_TCK` and elapsed host uptime,
+  multiplied by 1000. The report also includes the time-weighted mean.
+  Other daemons in the container are excluded. A process restart, a changed
+  process set, or decreasing counters invalidates the measurement.
+
+The one-minute minimum window, ten-second maximum sampling gap, and use of
+the worst interval average for CPU are initial implementation choices, not
+additional Jira requirements. They are explicit in the per-test configuration
+and should be reviewed with the PTP SMEs. No initial samples or outliers are
+silently discarded. Start collection after the system has settled.
+
+The configured interface list must include every PHC intended for this run.
+Interface names must match the original ts2phc log messages, which may use
+network interface identifiers or `/dev/ptpN` identifiers. An unobserved
+requested interface is an error; no automatic discovery from the observed
+data can silently remove a missing card from the test.
+
+All checks require a complete observation window. Missing data, unknown log
+formats, excessive sample gaps, and a restarted daemon container produce
+`"result": "error"`, not a successful test. A measured threshold violation
+produces `"result": false`.
+
+== Collect a baseline
+
+Run from the repository root on a host with `oc`, Python, a working kubeconfig,
+and read access to the PTP daemon pod's logs and exec API. The collector itself
+uses only the Python standard library; test reference implementations also
+use the framework's existing PyYAML dependency.
+
+The collector executes only read operations: pod discovery, `/proc` reads,
+PMC GET, and log retrieval. It does not create debug pods or change GNSS,
+interfaces, PTP resources, or the running lab checkout.
+
+[source,bash]
+----
+mkdir -p data
+PYTHONPATH=postprocess/src python3 -m vse_sync_pp.kpi_collect \
+  --kubeconfig /path/to/kubeconfig \
+  --node node.example.com \
+  --interface eno8703np0 \
+  --interface enp108s0f0np0 \
+  --interface enp110s0f0np0 \
+  --duration 60 --interval 5 \
+  --output data/kpi-baseline.json
+----
+
+Use interface names and the PMC configuration matching the target's actual
+PTP profile. `--pmc-config` defaults to `/var/run/ptp4l.0.config` and
+`--namespace` to `openshift-ptp`. The specified node must have exactly one
+running, ready linuxptp daemon pod.
+
+The output contains node/pod identity, the time window, timestamped process
+and clock-class snapshots, and original ts2phc observations. It contains no
+kubeconfig or authentication data. The collector refuses to overwrite an
+existing output file. Archive each run before using the same output path
+again; collection failures retain an error document for diagnosis.
+
+== Run the tests and generate JUnit
+
+[source,bash]
+----
+PYTHONPATH=postprocess/src:testdrive/src python3 -m testdrive.run \
+  --basedir tests \
+  https://github.com/openshift-kni/vse-sync-tests/blob/main/tests/ \
+  tests/kpi/T-GM/tests.json > data/kpi-results.jsonl
+
+PYTHONPATH=testdrive/src python3 -m testdrive.junit.create \
+  --hostname node.example.com \
+  --baseurl-ids https://github.com/openshift-kni/vse-sync-tests/blob/main/tests/ \
+  "T-GM KPI Baseline" data/kpi-results.jsonl > data/kpi-results.junit
+----
+
+As with existing reference implementations, test exit status 0 means a JSON
+result was produced; it does not mean the KPI passed. Consumers must inspect
+`result` or the generated JUnit failures/errors. A successful run has exactly
+three results, all with `result` equal to the JSON boolean `true`.
+
+The supplied testdrive sequence reads `data/kpi-baseline.json` relative to the
+working directory. For other archived inputs, generate a sequence with that
+input path as the argument of each reference implementation. The shared
+`examples/accept.json` and `examples/reject.json` demonstrate success and
+threshold failures for all three checks.
+
+== Full campaign and deployment
+
+This passive baseline remains a diagnostic subset. The
+link:KPI_CAMPAIGN.adoc[full campaign] implements the remaining role-specific
+assertions, packet and subscriber evidence readers, controlled restoration,
+archives, comparisons, and guarded scheduling. Live RDU3 deployment and
+acceptance still require the actual topology, measurement/model adapters,
+verified fault hooks, four-hour lab evidence, and operational CI configuration.
+
+The development baseline is collected on ST-710. A result from that node is
+not a reference baseline for the separate RDU3 system.

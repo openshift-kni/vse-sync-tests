@@ -1,0 +1,18 @@
+= T-GM KPI: State-change delivery latency at most one second
+
+== Goal and acceptance
+
+Independent daemon-state transitions for holdover, freerun, and recovery are matched to original CloudEvents received at a subscriber. Delivery latency including clock uncertainty is <=1 second.
+
+== Input and procedure
+
+Use schema version 2 campaign evidence and the separate evaluation configuration.
+See link:../../../../doc/KPI_CAMPAIGN.adoc[the full procedure and evidence schema].
+The default baseline window is 60 seconds, the packet-sampling gap limit is ten
+seconds, and recovery observation is 300 seconds; these are configurable
+implementation choices. Numeric KPI targets come from
+https://redhat.atlassian.net/browse/CNF-26447[CNF-26447].
+
+Missing required evidence produces an error, never a pass. The compressed
+link:../../campaign/examples/[campaign examples] demonstrate pass and fail cases.
+All example evidence is synthetic and cannot establish a lab baseline.

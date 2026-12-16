@@ -1,0 +1,6 @@
+display_name: "T-GM KPI: ptp4l CPU usage below 20 millicpus"
+parameters:
+  metric: cpu
+  limit/millicpus: 20
+  min-test-duration/s: 60
+  max-sample-gap/s: 10

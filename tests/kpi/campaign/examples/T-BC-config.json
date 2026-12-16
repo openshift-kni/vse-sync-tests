@@ -1,0 +1,18 @@
+{
+  "role": "T-BC",
+  "expected_system": "synthetic",
+  "event_resources": [
+    "/cluster/node/fixture-node/sync/sync-status/sync-state"
+  ],
+  "event_type": "event.sync.sync-status.synchronization-state-change",
+  "wire_ports": {
+    "out1": {
+      "clock_identity": "001122fffe334455",
+      "port_number": 1,
+      "domain": 24
+    }
+  },
+  "downstream_ports": [
+    "out1"
+  ]
+}

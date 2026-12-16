@@ -1,0 +1,4 @@
+display_name: "T-GM KPI: Holdover, freerun, and recovery class sequence"
+parameters:
+  metric: holdover-classes
+  role: T-GM

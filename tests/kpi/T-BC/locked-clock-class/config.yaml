@@ -1,0 +1,4 @@
+display_name: "T-BC KPI: Locked clock class in outgoing ANNOUNCE"
+parameters:
+  metric: locked-clock-class
+  role: T-BC

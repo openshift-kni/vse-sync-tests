@@ -1,0 +1,4 @@
+display_name: "T-BC KPI: Steady-state timing offset below 100 ns"
+parameters:
+  metric: offset
+  role: T-BC
